@@ -1,0 +1,467 @@
+import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
+import java.awt.*;
+import java.awt.event.*;
+import java.util.ArrayList;
+import java.util.List;
+
+public class ExamManagementSystem {
+    private static final Color NAVY = new Color(27, 43, 73);
+    private static final Color BLUE = new Color(55, 112, 220);
+    private static final Color BG = new Color(242, 245, 250);
+    private static final Color WHITE = Color.WHITE;
+
+    private static final List<Student> students = new ArrayList<>();
+    private static final List<Exam> exams = new ArrayList<>();
+
+    private static JFrame frame;
+    private static CardLayout cardLayout;
+    private static JPanel mainCards;
+    private static JLabel studentCountLabel;
+    private static JLabel examCountLabel;
+
+    static class Student {
+        String regNo, name, department, year, email;
+        Student(String regNo, String name, String department, String year, String email) {
+            this.regNo = regNo; this.name = name; this.department = department;
+            this.year = year; this.email = email;
+        }
+    }
+
+    static class Exam {
+        String examName, subject, date, duration, totalMarks;
+        Exam(String examName, String subject, String date, String duration, String totalMarks) {
+            this.examName = examName; this.subject = subject; this.date = date;
+            this.duration = duration; this.totalMarks = totalMarks;
+        }
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> showLogin());
+    }
+
+    private static void showLogin() {
+        JFrame login = new JFrame("Exam Management System - Login");
+        login.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        login.setSize(480, 360);
+        login.setLocationRelativeTo(null);
+        login.setResizable(false);
+
+        JPanel root = new JPanel(new BorderLayout());
+        root.setBackground(BG);
+        JPanel heading = new JPanel();
+        heading.setBackground(NAVY);
+        heading.setBorder(BorderFactory.createEmptyBorder(22, 10, 22, 10));
+        JLabel title = new JLabel("EXAM MANAGEMENT SYSTEM");
+        title.setForeground(WHITE);
+        title.setFont(new Font("SansSerif", Font.BOLD, 22));
+        heading.add(title);
+        root.add(heading, BorderLayout.NORTH);
+
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setBackground(WHITE);
+        form.setBorder(BorderFactory.createEmptyBorder(25, 45, 25, 45));
+        GridBagConstraints c = new GridBagConstraints();
+        c.insets = new Insets(8, 8, 8, 8);
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.gridx = 0; c.gridy = 0; c.weightx = 1;
+        form.add(new JLabel("Username"), c);
+        JTextField user = new JTextField();
+        c.gridy = 1; form.add(user, c);
+        c.gridy = 2; form.add(new JLabel("Password"), c);
+        JPasswordField pass = new JPasswordField();
+        c.gridy = 3; form.add(pass, c);
+        JButton loginBtn = button("Login", BLUE);
+        c.gridy = 4; form.add(loginBtn, c);
+        JLabel hint = new JLabel("Demo credentials: admin / admin123", SwingConstants.CENTER);
+        hint.setForeground(Color.GRAY);
+        c.gridy = 5; form.add(hint, c);
+        root.add(form, BorderLayout.CENTER);
+
+        loginBtn.addActionListener(e -> {
+            String username = user.getText().trim();
+            String password = new String(pass.getPassword());
+            if (username.equals("admin") && password.equals("admin123")) {
+                login.dispose();
+                showMainApp();
+            } else {
+                JOptionPane.showMessageDialog(login, "Invalid username or password.", "Login Failed", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+        pass.addActionListener(e -> loginBtn.doClick());
+        login.setContentPane(root);
+        login.setVisible(true);
+    }
+
+    private static void showMainApp() {
+        frame = new JFrame("Exam Management System");
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.setSize(1100, 700);
+        frame.setMinimumSize(new Dimension(900, 600));
+        frame.setLocationRelativeTo(null);
+
+        cardLayout = new CardLayout();
+        mainCards = new JPanel(cardLayout);
+        mainCards.setBackground(BG);
+        mainCards.add(buildDashboard(), "Dashboard");
+        mainCards.add(buildStudentsPanel(), "Students");
+        mainCards.add(buildExamsPanel(), "Exams");
+
+        JPanel sidebar = new JPanel();
+        sidebar.setLayout(new BoxLayout(sidebar, BoxLayout.Y_AXIS));
+        sidebar.setBackground(NAVY);
+        sidebar.setPreferredSize(new Dimension(210, 0));
+        sidebar.setBorder(BorderFactory.createEmptyBorder(18, 12, 18, 12));
+
+        JLabel brand = new JLabel("<html><b>EXAM<br>MANAGEMENT</b></html>");
+        brand.setForeground(WHITE);
+        brand.setFont(new Font("SansSerif", Font.BOLD, 19));
+        brand.setBorder(BorderFactory.createEmptyBorder(8, 10, 25, 10));
+        sidebar.add(brand);
+        sidebar.add(navButton("Dashboard", "Dashboard"));
+        sidebar.add(navButton("Student Management", "Students"));
+        sidebar.add(navButton("Exam Management", "Exams"));
+        sidebar.add(Box.createVerticalGlue());
+        JButton logout = button("Logout", new Color(190, 60, 65));
+        logout.setAlignmentX(Component.CENTER_ALIGNMENT);
+        logout.addActionListener(e -> { frame.dispose(); showLogin(); });
+        sidebar.add(logout);
+
+        frame.setLayout(new BorderLayout());
+        frame.add(sidebar, BorderLayout.WEST);
+        frame.add(mainCards, BorderLayout.CENTER);
+        frame.setVisible(true);
+        refreshDashboardCounts();
+    }
+
+    private static JPanel buildDashboard() {
+        JPanel panel = new JPanel(new BorderLayout(15, 15));
+        panel.setBackground(BG);
+        panel.setBorder(BorderFactory.createEmptyBorder(25, 25, 25, 25));
+        JLabel title = heading("Dashboard");
+        panel.add(title, BorderLayout.NORTH);
+
+        JPanel cards = new JPanel(new GridLayout(1, 2, 18, 18));
+        cards.setOpaque(false);
+        studentCountLabel = new JLabel("0", SwingConstants.CENTER);
+        examCountLabel = new JLabel("0", SwingConstants.CENTER);
+        cards.add(statCard("Total Students", studentCountLabel));
+        cards.add(statCard("Total Exams", examCountLabel));
+
+        JPanel content = new JPanel(new BorderLayout());
+        content.setOpaque(false);
+        content.add(cards, BorderLayout.NORTH);
+        JLabel welcome = new JLabel("<html><div style='padding:20px'>Welcome to the Exam Management System.<br><br>Use the sidebar to manage students and examinations.</div></html>");
+        welcome.setFont(new Font("SansSerif", Font.PLAIN, 17));
+        welcome.setOpaque(true);
+        welcome.setBackground(WHITE);
+        welcome.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+        content.add(welcome, BorderLayout.CENTER);
+        panel.add(content, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private static JPanel statCard(String text, JLabel value) {
+        JPanel card = new JPanel(new BorderLayout(8, 8));
+        card.setBackground(WHITE);
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(220, 225, 235)),
+                BorderFactory.createEmptyBorder(18, 18, 18, 18)));
+        JLabel label = new JLabel(text, SwingConstants.CENTER);
+        label.setFont(new Font("SansSerif", Font.BOLD, 16));
+        value.setFont(new Font("SansSerif", Font.BOLD, 32));
+        value.setForeground(BLUE);
+        card.add(label, BorderLayout.NORTH);
+        card.add(value, BorderLayout.CENTER);
+        return card;
+    }
+
+    private static JPanel buildStudentsPanel() {
+        JPanel panel = new JPanel(new BorderLayout(12, 12));
+        panel.setBackground(BG);
+        panel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+        panel.add(heading("Student Management"), BorderLayout.NORTH);
+
+        String[] columns = {"Register No", "Student Name", "Department", "Year", "Email"};
+        DefaultTableModel model = new DefaultTableModel(columns, 0) {
+            @Override public boolean isCellEditable(int row, int col) { return false; }
+        };
+        JTable table = new JTable(model);
+        styleTable(table);
+        JScrollPane scroll = new JScrollPane(table);
+
+        JTextField reg = new JTextField(12);
+        JTextField name = new JTextField(12);
+        JTextField dept = new JTextField(12);
+        JComboBox<String> year = new JComboBox<>(new String[]{"I", "II", "III", "IV"});
+        JTextField email = new JTextField(14);
+        JTextField search = new JTextField(14);
+
+        JPanel form = new JPanel(new GridLayout(2, 5, 8, 6));
+        form.setBackground(WHITE);
+        form.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(220, 225, 235)),
+                BorderFactory.createEmptyBorder(12, 12, 12, 12)));
+        form.add(fieldPanel("Register No", reg));
+        form.add(fieldPanel("Student Name", name));
+        form.add(fieldPanel("Department", dept));
+        form.add(fieldPanel("Year", year));
+        form.add(fieldPanel("Email", email));
+
+        JButton add = button("Add Student", BLUE);
+        JButton update = button("Update Selected", new Color(40, 145, 105));
+        JButton delete = button("Delete Selected", new Color(190, 60, 65));
+        JButton clear = button("Clear", new Color(100, 110, 125));
+        JButton searchBtn = button("Search", BLUE);
+        JButton showAll = button("Show All", new Color(100, 110, 125));
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        actions.setBackground(BG);
+        actions.add(add); actions.add(update); actions.add(delete); actions.add(clear);
+        actions.add(new JLabel("Search:")); actions.add(search); actions.add(searchBtn); actions.add(showAll);
+
+        JPanel bottom = new JPanel(new BorderLayout(8, 8));
+        bottom.setBackground(BG);
+        bottom.add(form, BorderLayout.NORTH);
+        bottom.add(actions, BorderLayout.SOUTH);
+        panel.add(scroll, BorderLayout.CENTER);
+        panel.add(bottom, BorderLayout.SOUTH);
+
+        table.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting() && table.getSelectedRow() >= 0) {
+                int r = table.getSelectedRow();
+                reg.setText(model.getValueAt(r, 0).toString());
+                name.setText(model.getValueAt(r, 1).toString());
+                dept.setText(model.getValueAt(r, 2).toString());
+                year.setSelectedItem(model.getValueAt(r, 3).toString());
+                email.setText(model.getValueAt(r, 4).toString());
+            }
+        });
+
+        add.addActionListener(e -> {
+            if (reg.getText().trim().isEmpty() || name.getText().trim().isEmpty()
+                    || dept.getText().trim().isEmpty() || email.getText().trim().isEmpty()) {
+                JOptionPane.showMessageDialog(frame, "Please fill in all fields.");
+                return;
+            }
+            if (findStudent(reg.getText().trim()) != null) {
+                JOptionPane.showMessageDialog(frame, "Register number already exists.");
+                return;
+            }
+            students.add(new Student(reg.getText().trim(), name.getText().trim(), dept.getText().trim(),
+                    year.getSelectedItem().toString(), email.getText().trim()));
+            refreshStudents(model, "");
+            refreshDashboardCounts();
+            clearFields(reg, name, dept, year, email);
+            JOptionPane.showMessageDialog(frame, "Student added successfully.");
+        });
+
+        update.addActionListener(e -> {
+            int selected = table.getSelectedRow();
+            if (selected < 0) { JOptionPane.showMessageDialog(frame, "Select a student row first."); return; }
+            String originalReg = model.getValueAt(selected, 0).toString();
+            Student s = findStudent(originalReg);
+            if (s == null) return;
+            if (reg.getText().trim().isEmpty() || name.getText().trim().isEmpty()
+                    || dept.getText().trim().isEmpty() || email.getText().trim().isEmpty()) {
+                JOptionPane.showMessageDialog(frame, "Please fill in all fields."); return;
+            }
+            String newReg = reg.getText().trim();
+            Student duplicate = findStudent(newReg);
+            if (duplicate != null && duplicate != s) {
+                JOptionPane.showMessageDialog(frame, "That register number is already used."); return;
+            }
+            s.regNo = newReg; s.name = name.getText().trim(); s.department = dept.getText().trim();
+            s.year = year.getSelectedItem().toString(); s.email = email.getText().trim();
+            refreshStudents(model, "");
+            refreshDashboardCounts();
+            clearFields(reg, name, dept, year, email);
+            JOptionPane.showMessageDialog(frame, "Student updated successfully.");
+        });
+
+        delete.addActionListener(e -> {
+            int selected = table.getSelectedRow();
+            if (selected < 0) { JOptionPane.showMessageDialog(frame, "Select a student row first."); return; }
+            String register = model.getValueAt(selected, 0).toString();
+            int confirm = JOptionPane.showConfirmDialog(frame, "Delete student " + register + "?", "Confirm Delete", JOptionPane.YES_NO_OPTION);
+            if (confirm == JOptionPane.YES_OPTION) {
+                students.removeIf(s -> s.regNo.equals(register));
+                refreshStudents(model, "");
+                refreshDashboardCounts();
+                clearFields(reg, name, dept, year, email);
+            }
+        });
+
+        clear.addActionListener(e -> clearFields(reg, name, dept, year, email));
+        searchBtn.addActionListener(e -> refreshStudents(model, search.getText().trim()));
+        showAll.addActionListener(e -> { search.setText(""); refreshStudents(model, ""); });
+
+        refreshStudents(model, "");
+        return panel;
+    }
+
+    private static JPanel buildExamsPanel() {
+        JPanel panel = new JPanel(new BorderLayout(12, 12));
+        panel.setBackground(BG);
+        panel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+        panel.add(heading("Exam Management"), BorderLayout.NORTH);
+
+        String[] columns = {"Exam Name", "Subject", "Date (YYYY-MM-DD)", "Duration (mins)", "Total Marks"};
+        DefaultTableModel model = new DefaultTableModel(columns, 0) {
+            @Override public boolean isCellEditable(int row, int col) { return false; }
+        };
+        JTable table = new JTable(model);
+        styleTable(table);
+
+        JTextField examName = new JTextField(12);
+        JTextField subject = new JTextField(12);
+        JTextField date = new JTextField(12);
+        JTextField duration = new JTextField(8);
+        JTextField marks = new JTextField(8);
+
+        JPanel form = new JPanel(new GridLayout(1, 5, 8, 6));
+        form.setBackground(WHITE);
+        form.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(220,225,235)),
+                BorderFactory.createEmptyBorder(12,12,12,12)));
+        form.add(fieldPanel("Exam Name", examName));
+        form.add(fieldPanel("Subject", subject));
+        form.add(fieldPanel("Date", date));
+        form.add(fieldPanel("Duration (mins)", duration));
+        form.add(fieldPanel("Total Marks", marks));
+
+        JButton add = button("Add Exam", BLUE);
+        JButton delete = button("Delete Selected", new Color(190,60,65));
+        JButton clear = button("Clear", new Color(100,110,125));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        actions.setBackground(BG);
+        actions.add(add); actions.add(delete); actions.add(clear);
+
+        JPanel bottom = new JPanel(new BorderLayout(8,8));
+        bottom.setBackground(BG);
+        bottom.add(form, BorderLayout.NORTH);
+        bottom.add(actions, BorderLayout.SOUTH);
+        panel.add(new JScrollPane(table), BorderLayout.CENTER);
+        panel.add(bottom, BorderLayout.SOUTH);
+
+        add.addActionListener(e -> {
+            if (examName.getText().trim().isEmpty() || subject.getText().trim().isEmpty()
+                    || date.getText().trim().isEmpty() || duration.getText().trim().isEmpty()
+                    || marks.getText().trim().isEmpty()) {
+                JOptionPane.showMessageDialog(frame, "Please fill in all exam fields."); return;
+            }
+            try {
+                int d = Integer.parseInt(duration.getText().trim());
+                int m = Integer.parseInt(marks.getText().trim());
+                if (d <= 0 || m <= 0) throw new NumberFormatException();
+                exams.add(new Exam(examName.getText().trim(), subject.getText().trim(),
+                        date.getText().trim(), String.valueOf(d), String.valueOf(m)));
+                refreshExams(model);
+                refreshDashboardCounts();
+                clearExamFields(examName, subject, date, duration, marks);
+                JOptionPane.showMessageDialog(frame, "Exam added successfully.");
+            } catch (NumberFormatException ex) {
+                JOptionPane.showMessageDialog(frame, "Duration and marks must be positive numbers.");
+            }
+        });
+        delete.addActionListener(e -> {
+            int row = table.getSelectedRow();
+            if (row < 0) { JOptionPane.showMessageDialog(frame, "Select an exam row first."); return; }
+            int confirm = JOptionPane.showConfirmDialog(frame, "Delete selected exam?", "Confirm Delete", JOptionPane.YES_NO_OPTION);
+            if (confirm == JOptionPane.YES_OPTION) {
+                exams.remove(row);
+                refreshExams(model);
+                refreshDashboardCounts();
+            }
+        });
+        clear.addActionListener(e -> clearExamFields(examName, subject, date, duration, marks));
+        refreshExams(model);
+        return panel;
+    }
+
+    private static JButton navButton(String label, String card) {
+        JButton b = new JButton(label);
+        b.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        b.setAlignmentX(Component.CENTER_ALIGNMENT);
+        b.setHorizontalAlignment(SwingConstants.LEFT);
+        b.setForeground(WHITE);
+        b.setBackground(new Color(39, 58, 91));
+        b.setFocusPainted(false);
+        b.setBorder(BorderFactory.createEmptyBorder(10, 14, 10, 14));
+        b.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        b.addActionListener(e -> cardLayout.show(mainCards, card));
+        return b;
+    }
+
+    private static JButton button(String text, Color color) {
+        JButton b = new JButton(text);
+        b.setBackground(color);
+        b.setForeground(WHITE);
+        b.setFocusPainted(false);
+        b.setFont(new Font("SansSerif", Font.BOLD, 12));
+        b.setBorder(BorderFactory.createEmptyBorder(9, 14, 9, 14));
+        return b;
+    }
+
+    private static JLabel heading(String text) {
+        JLabel label = new JLabel(text);
+        label.setFont(new Font("SansSerif", Font.BOLD, 24));
+        label.setForeground(NAVY);
+        return label;
+    }
+
+    private static JPanel fieldPanel(String label, JComponent field) {
+        JPanel p = new JPanel(new BorderLayout(4, 4));
+        p.setOpaque(false);
+        JLabel l = new JLabel(label);
+        l.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        p.add(l, BorderLayout.NORTH);
+        field.setPreferredSize(new Dimension(130, 28));
+        p.add(field, BorderLayout.CENTER);
+        return p;
+    }
+
+    private static void styleTable(JTable table) {
+        table.setRowHeight(28);
+        table.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        table.getTableHeader().setFont(new Font("SansSerif", Font.BOLD, 13));
+        table.getTableHeader().setBackground(NAVY);
+        table.getTableHeader().setForeground(WHITE);
+        table.setSelectionBackground(new Color(205, 222, 250));
+        table.setGridColor(new Color(225, 230, 238));
+    }
+
+    private static Student findStudent(String register) {
+        for (Student s : students) if (s.regNo.equalsIgnoreCase(register)) return s;
+        return null;
+    }
+
+    private static void refreshStudents(DefaultTableModel model, String filter) {
+        model.setRowCount(0);
+        for (Student s : students) {
+            String all = (s.regNo + " " + s.name + " " + s.department + " " + s.year + " " + s.email).toLowerCase();
+            if (filter.isEmpty() || all.contains(filter.toLowerCase())) {
+                model.addRow(new Object[]{s.regNo, s.name, s.department, s.year, s.email});
+            }
+        }
+    }
+
+    private static void refreshExams(DefaultTableModel model) {
+        model.setRowCount(0);
+        for (Exam e : exams) model.addRow(new Object[]{e.examName, e.subject, e.date, e.duration, e.totalMarks});
+    }
+
+    private static void refreshDashboardCounts() {
+        if (studentCountLabel != null) studentCountLabel.setText(String.valueOf(students.size()));
+        if (examCountLabel != null) examCountLabel.setText(String.valueOf(exams.size()));
+    }
+
+    private static void clearFields(JTextField reg, JTextField name, JTextField dept,
+                                    JComboBox<String> year, JTextField email) {
+        reg.setText(""); name.setText(""); dept.setText(""); year.setSelectedIndex(0); email.setText("");
+    }
+
+    private static void clearExamFields(JTextField name, JTextField subject, JTextField date,
+                                        JTextField duration, JTextField marks) {
+        name.setText(""); subject.setText(""); date.setText(""); duration.setText(""); marks.setText("");
+    }
+}
